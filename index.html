@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle do Arduino</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 30px;
+            padding: 40px;
+            max-width: 450px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            font-size: 1.8em;
+            margin-bottom: 30px;
+        }
+
+        /* LED INDICATOR */
+        .led-box {
+            background: #f8f9fa;
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 30px;
+            border: 2px solid #e9ecef;
+        }
+
+        .led-circle {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            margin: 0 auto 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 50px;
+            transition: all 0.2s ease;
+        }
+
+        /* APENAS DOIS ESTADOS - SEM CONFUSÃO */
+        .led-circle.led-aceso {
+            background: #ffc107;
+            box-shadow: 0 0 50px #ffc107;
+        }
+
+        .led-circle.led-apagado {
+            background: #6c757d;
+            box-shadow: inset 0 0 20px #495057;
+        }
+
+        .led-texto {
+            font-size: 28px;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+        .led-texto.led-aceso {
+            color: #ffc107;
+        }
+
+        .led-texto.led-apagado {
+            color: #6c757d;
+        }
+
+        /* BOTÕES GRANDES E VISÍVEIS */
+        .controles {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .botao {
+            flex: 1;
+            padding: 18px;
+            border: none;
+            border-radius: 15px;
+            font-size: 20px;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .botao:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .botao-ligar {
+            background: #28a745;
+        }
+
+        .botao-ligar:hover:not(:disabled) {
+            background: #218838;
+            transform: scale(1.02);
+        }
+
+        .botao-desligar {
+            background: #dc3545;
+        }
+
+        .botao-desligar:hover:not(:disabled) {
+            background: #c82333;
+            transform: scale(1.02);
+        }
+
+        /* BOTÃO CONECTAR ÚNICO */
+        .botao-conectar {
+            width: 100%;
+            padding: 18px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 15px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+            margin-bottom: 15px;
+        }
+
+        .botao-conectar.conectado {
+            background: #dc3545;
+        }
+
+        .botao-conectar:hover {
+            transform: scale(1.02);
+        }
+
+        .status-simples {
+            color: #666;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Arduino UNO</h1>
+        
+        <!-- INDICADOR DO LED - VISUAL ÓBVIO -->
+        <div class="led-box">
+            <div class="led-circle led-apagado" id="ledFisico">
+                💡
+            </div>
+            <div class="led-texto led-apagado" id="ledEstado">
+                DESLIGADO
+            </div>
+        </div>
+
+        <!-- BOTÕES LIGAR/DESLIGAR -->
+        <div class="controles">
+            <button class="botao botao-ligar" id="btnLigar" disabled>💡 LIGAR</button>
+            <button class="botao botao-desligar" id="btnDesligar" disabled>⬛ DESLIGAR</button>
+        </div>
+
+        <!-- BOTÃO CONECTAR ÚNICO -->
+        <button class="botao-conectar" id="btnConectar">🔌 CONECTAR</button>
+        
+        <!-- STATUS MÍNIMO -->
+        <div class="status-simples" id="statusSimples">
+            Clique em CONECTAR para começar
+        </div>
+    </div>
+
+    <script>
+        // ===== ESTADO GLOBAL SIMPLES =====
+        let port = null;
+        let writer = null;
+        let conectado = false;
+        
+        // ===== ELEMENTOS =====
+        const ledFisico = document.getElementById('ledFisico');
+        const ledEstado = document.getElementById('ledEstado');
+        const btnLigar = document.getElementById('btnLigar');
+        const btnDesligar = document.getElementById('btnDesligar');
+        const btnConectar = document.getElementById('btnConectar');
+        const statusSimples = document.getElementById('statusSimples');
+
+        // ===== FUNÇÃO ÚNICA PARA CONTROLAR O LED NA TELA =====
+        // ESSA FUNÇÃO SÓ É CHAMADA QUANDO VOCÊ CLICA NOS BOTÕES!
+        function setLED(ligado) {
+            if (ligado) {
+                // ESTADO LIGADO
+                ledFisico.className = 'led-circle led-aceso';
+                ledEstado.className = 'led-texto led-aceso';
+                ledEstado.innerHTML = 'LIGADO';
+                ledFisico.style.transform = 'scale(1)';
+            } else {
+                // ESTADO DESLIGADO
+                ledFisico.className = 'led-circle led-apagado';
+                ledEstado.className = 'led-texto led-apagado';
+                ledEstado.innerHTML = 'DESLIGADO';
+                ledFisico.style.transform = 'scale(0.95)';
+            }
+        }
+
+        // ===== ENVIAR COMANDO =====
+        async function enviarComando(cmd) {
+            if (!writer || !conectado) {
+                statusSimples.innerHTML = '❌ Conecte ao Arduino primeiro!';
+                return;
+            }
+
+            try {
+                // ENVIA O COMANDO
+                await writer.write(new TextEncoder().encode(cmd + '\n'));
+                
+                // MUDA O LED NA TELA IMEDIATAMENTE - SEM ESPERAR RESPOSTA!
+                if (cmd === '1') {
+                    setLED(true);
+                    statusSimples.innerHTML = '✅ LED LIGADO';
+                } else if (cmd === '0') {
+                    setLED(false);
+                    statusSimples.innerHTML = '✅ LED DESLIGADO';
+                }
+                
+            } catch (erro) {
+                statusSimples.innerHTML = '❌ Erro ao enviar comando';
+            }
+        }
+
+        // ===== CONECTAR =====
+        async function conectar() {
+            try {
+                if (!navigator.serial) {
+                    alert('Use Chrome ou Edge!');
+                    return;
+                }
+
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 9600 });
+                
+                writer = port.writable.getWriter();
+                conectado = true;
+                
+                // ATUALIZA INTERFACE
+                btnConectar.innerHTML = '⛔ DESCONECTAR';
+                btnConectar.classList.add('conectado');
+                btnLigar.disabled = false;
+                btnDesligar.disabled = false;
+                
+                // GARANTE QUE O LED COMEÇA APAGADO
+                setLED(false);
+                statusSimples.innerHTML = '✅ Conectado! Use os botões LIGAR/DESLIGAR';
+                
+                // NÃO FICA LENDO RESPOSTAS - EVITA CONFLITOS!
+                
+            } catch (erro) {
+                statusSimples.innerHTML = '❌ Falha na conexão';
+                console.log(erro);
+            }
+        }
+
+        // ===== DESCONECTAR =====
+        async function desconectar() {
+            conectado = false;
+            
+            try {
+                if (writer) {
+                    await writer.releaseLock();
+                    writer = null;
+                }
+                
+                if (port) {
+                    await port.close();
+                    port = null;
+                }
+                
+                // ATUALIZA INTERFACE
+                btnConectar.innerHTML = '🔌 CONECTAR';
+                btnConectar.classList.remove('conectado');
+                btnLigar.disabled = true;
+                btnDesligar.disabled = true;
+                
+                statusSimples.innerHTML = '🔌 Desconectado';
+                
+            } catch (erro) {
+                console.log(erro);
+            }
+        }
+
+        // ===== EVENTOS =====
+        btnConectar.addEventListener('click', async () => {
+            if (!conectado) {
+                await conectar();
+            } else {
+                await desconectar();
+            }
+        });
+
+        btnLigar.addEventListener('click', () => enviarComando('1'));
+        btnDesligar.addEventListener('click', () => enviarComando('0'));
+
+        // ===== SAI DA PÁGINA =====
+        window.addEventListener('beforeunload', async () => {
+            if (conectado) {
+                await desconectar();
+            }
+        });
+    </script>
+</body>
+</html>
